@@ -5,7 +5,8 @@ Le serveur parle au Player avec le protocole « Android TV Remote v2 »
 du réseau local.
 
 Lancement :  .venv/bin/python server.py
-Puis ouvrir  http://<ip-de-cette-machine>:8080  depuis un téléphone.
+Puis ouvrir  https://mdagneaud.github.io/freebox-telecommande/  (ou
+http://<ip-de-cette-machine>:8080) depuis un téléphone du Wi-Fi.
 """
 
 import asyncio
@@ -27,6 +28,9 @@ CONFIG_FILE = BASE / "config.json"
 CERT_FILE = BASE / "cert.pem"
 KEY_FILE = BASE / "key.pem"
 PORT = int(os.environ.get("PORT", "8080"))
+
+# Sites autorisés à appeler l'API depuis le navigateur (page publiée sur GitHub Pages).
+ALLOWED_ORIGINS = {"https://mdagneaud.github.io"}
 
 log = logging.getLogger("telecommande")
 
@@ -179,8 +183,36 @@ class Player:
 player = Player()
 
 
+def cors_headers(request: web.Request) -> dict:
+    origin = request.headers.get("Origin", "")
+    if origin not in ALLOWED_ORIGINS:
+        return {}
+    return {
+        "Access-Control-Allow-Origin": origin,
+        "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+        "Access-Control-Allow-Headers": "Content-Type",
+        # Ancien mécanisme « Private Network Access » de Chrome, au cas où.
+        "Access-Control-Allow-Private-Network": "true",
+        "Vary": "Origin",
+    }
+
+
+@web.middleware
+async def cors(request: web.Request, handler):
+    headers = cors_headers(request)
+    if request.method == "OPTIONS":
+        return web.Response(status=204, headers=headers)
+    try:
+        response = await handler(request)
+    except web.HTTPException as exc:
+        exc.headers.update(headers)
+        raise
+    response.headers.update(headers)
+    return response
+
+
 async def index(_: web.Request) -> web.FileResponse:
-    return web.FileResponse(BASE / "static" / "index.html")
+    return web.FileResponse(BASE / "docs" / "index.html")
 
 
 async def api_status(_: web.Request) -> web.Response:
@@ -246,10 +278,9 @@ async def on_startup(_: web.Application) -> None:
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
-    app = web.Application()
+    app = web.Application(middlewares=[cors])
     app.on_startup.append(on_startup)
     app.router.add_get("/", index)
-    app.router.add_static("/static", BASE / "static")
     app.router.add_get("/api/status", api_status)
     app.router.add_get("/api/discover", api_discover)
     app.router.add_post("/api/host", api_host)

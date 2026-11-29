@@ -104,6 +104,19 @@
     <div class="status"><span class="dot" id="dot"></span><span id="statusText">…</span></div>
   </header>
 
+  <!-- Serveur de la maison injoignable -->
+  <section id="offline" hidden>
+    <div class="card">
+      <h2>Télécommande injoignable</h2>
+      <p>Vérifiez que le téléphone est sur le <strong>Wi-Fi de la maison</strong> (pas en 4G/5G).</p>
+      <p>Si Chrome a demandé l'accès aux « appareils du réseau local », il faut l'autoriser : touchez l'icône à gauche de l'adresse, puis Autorisations.</p>
+      <button class="primary" id="retryBtn">Réessayer</button>
+      <p style="margin-top:14px">Adresse du serveur de la maison :</p>
+      <input id="serverInput" inputmode="url" autocomplete="off">
+      <button id="serverBtn">Enregistrer l'adresse</button>
+    </div>
+  </section>
+
   <!-- Écran de configuration : choix du Player puis appairage -->
   <section id="setup" hidden>
     <div class="card" id="hostCard">
@@ -212,16 +225,40 @@ function toast(msg) {
   toast.timer = setTimeout(() => t.classList.remove("show"), 2200);
 }
 
+// Servie par le serveur de la maison (http), la page l'appelle directement.
+// Publiée sur GitHub Pages (https), elle appelle le serveur à son adresse locale.
+const DEFAULT_SERVER = "http://192.168.0.34:8080";
+const LOCAL = location.protocol === "http:";
+
+function store(key, value) {
+  try { return value === undefined ? localStorage.getItem(key) : localStorage.setItem(key, value); }
+  catch { return null; }
+}
+
+function normalizeServer(s) {
+  s = (s || "").trim().replace(/\/+$/, "");
+  if (s && !/^https?:\/\//.test(s)) s = "http://" + s;
+  return s;
+}
+
+const urlServer = new URLSearchParams(location.search).get("serveur");
+if (urlServer) store("serveur", normalizeServer(urlServer));
+const server = () => LOCAL ? "" : (store("serveur") || DEFAULT_SERVER);
+
 async function api(path, body) {
-  const res = await fetch(path, body === undefined ? {} : {
+  const opts = body === undefined ? {} : {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
-  });
+  };
+  // Indique à Chrome que la requête vise le réseau local (autorisation « Local Network Access »).
+  if (!LOCAL) opts.targetAddressSpace = "local";
+  const res = await fetch(server() + path, opts);
   if (!res.ok) throw new Error(await res.text());
   return res.json();
 }
 
 function render(s) {
   lastState = s.state;
+  $("offline").hidden = true;
   const connected = s.state === "connected";
   $("remote").hidden = !connected;
   $("setup").hidden = connected;
@@ -251,8 +288,23 @@ function appName(pkg) {
 
 async function refresh() {
   try { render(await api("/api/status")); }
-  catch { $("dot").className = "dot err"; $("statusText").textContent = "Serveur injoignable"; }
+  catch { showOffline(); }
 }
+
+function showOffline() {
+  lastState = "offline";
+  $("dot").className = "dot err";
+  $("statusText").textContent = "Injoignable";
+  $("remote").hidden = $("setup").hidden = true;
+  $("offline").hidden = false;
+  if (document.activeElement !== $("serverInput")) $("serverInput").value = server() || location.origin;
+}
+
+$("retryBtn").addEventListener("click", refresh);
+$("serverBtn").addEventListener("click", () => {
+  const s = normalizeServer($("serverInput").value);
+  if (s) { store("serveur", s); refresh(); }
+});
 
 // Envoi d'une touche, avec répétition si on garde le doigt appuyé.
 async function sendKey(key) {

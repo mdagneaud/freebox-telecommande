@@ -13,8 +13,18 @@ depuis tous les téléphones connectés au Wi-Fi de la maison.
 
     .venv/bin/python server.py
 
-Ouvrir ensuite `http://<ip-de-cette-machine>:8080` sur un téléphone, puis
+## Utilisation sur les téléphones (Android, Chrome)
+
+Ouvrir **https://mdagneaud.github.io/freebox-telecommande/** depuis le Wi-Fi
+de la maison, accepter l'accès aux « appareils du réseau local », puis
 « Ajouter à l'écran d'accueil ».
+
+La page publiée sur GitHub Pages (dossier `docs/`) appelle le serveur de la
+maison à l'adresse `http://192.168.0.34:8080`. Pour une autre adresse :
+`https://mdagneaud.github.io/freebox-telecommande/?serveur=192.168.0.50:8080`
+(mémorisée sur le téléphone), ou le champ affiché quand le serveur est
+injoignable. La page reste aussi servie directement par le serveur sur
+`http://<ip-de-cette-machine>:8080`.
 
 Au premier lancement : choisir le Player, puis saisir le code d'appairage
 affiché sur la TV. Le certificat (`cert.pem`, `key.pem`) et l'adresse
