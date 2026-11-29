@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#111318">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Télécommande">
+<title>Télécommande Freebox</title>
+<style>
+  :root {
+    --bg: #111318; --panel: #1b1e25; --btn: #262a33; --btn-active: #3a404c;
+    --text: #eef0f4; --muted: #8b92a1; --accent: #e30613; --ok: #2fbf71;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--bg); color: var(--text);
+    font: 16px/1.3 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    user-select: none; -webkit-user-select: none; touch-action: manipulation;
+    padding: env(safe-area-inset-top) 16px env(safe-area-inset-bottom);
+  }
+  main { max-width: 420px; margin: 0 auto; padding: 12px 0 24px; }
+  header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+  header h1 { font-size: 17px; margin: 0; font-weight: 600; }
+  .status { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .dot.ok { background: var(--ok); }
+  .dot.err { background: var(--accent); }
+
+  button {
+    font: inherit; color: var(--text); background: var(--btn); border: 0;
+    border-radius: 14px; min-height: 52px; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; gap: 6px;
+  }
+  button:active, button.pressed { background: var(--btn-active); transform: scale(.97); }
+  button svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .row { display: grid; gap: 10px; margin-bottom: 14px; }
+  .r3 { grid-template-columns: repeat(3, 1fr); }
+  .r4 { grid-template-columns: repeat(4, 1fr); }
+  .power { background: var(--accent); }
+  .power:active { background: #b8050f; }
+
+  .dpad {
+    position: relative; width: 240px; height: 240px; margin: 6px auto 18px;
+    border-radius: 50%; background: var(--panel);
+  }
+  .dpad button { position: absolute; background: transparent; border-radius: 0; min-height: 0; }
+  .dpad button:active { background: rgba(255,255,255,.06); }
+  .dpad .up    { top: 0; left: 70px; width: 100px; height: 70px; border-radius: 50px 50px 0 0; }
+  .dpad .down  { bottom: 0; left: 70px; width: 100px; height: 70px; border-radius: 0 0 50px 50px; }
+  .dpad .left  { left: 0; top: 70px; width: 70px; height: 100px; border-radius: 50px 0 0 50px; }
+  .dpad .right { right: 0; top: 70px; width: 70px; height: 100px; border-radius: 0 50px 50px 0; }
+  .dpad .ok {
+    top: 70px; left: 70px; width: 100px; height: 100px; border-radius: 50%;
+    background: var(--btn); font-weight: 600;
+  }
+  .dpad .ok:active { background: var(--btn-active); }
+
+  .rocker { display: grid; grid-template-rows: 1fr auto 1fr; background: var(--btn); border-radius: 14px; overflow: hidden; }
+  .rocker button { border-radius: 0; background: transparent; }
+  .rocker button:active { background: var(--btn-active); }
+  .rocker span { text-align: center; font-size: 12px; color: var(--muted); padding: 2px 0; }
+  .middle { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+  .middle .stack { display: grid; gap: 10px; }
+
+  .colors button { min-height: 36px; }
+  .c-red { background: #c62828; } .c-green { background: #2e7d32; }
+  .c-yellow { background: #f9a825; color: #111; } .c-blue { background: #1565c0; }
+
+  .tabs { display: flex; gap: 8px; margin: 4px 0 12px; }
+  .tabs button { flex: 1; min-height: 40px; font-size: 14px; background: var(--panel); color: var(--muted); }
+  .tabs button.on { background: var(--btn); color: var(--text); }
+  .digits { grid-template-columns: repeat(3, 1fr); }
+  .digits button { font-size: 22px; min-height: 58px; }
+  .apps button { font-size: 14px; font-weight: 600; }
+  [hidden] { display: none !important; }
+
+  .card { background: var(--panel); border-radius: 16px; padding: 18px; margin-top: 10px; }
+  .card h2 { font-size: 18px; margin: 0 0 8px; }
+  .card p { color: var(--muted); margin: 0 0 14px; font-size: 14px; }
+  .card input {
+    width: 100%; font: inherit; font-size: 20px; padding: 12px 14px; margin-bottom: 12px;
+    background: var(--bg); color: var(--text); border: 1px solid #333844; border-radius: 12px;
+    user-select: text; -webkit-user-select: text; letter-spacing: .08em;
+  }
+  .card button { width: 100%; margin-bottom: 8px; }
+  .primary { background: var(--accent); font-weight: 600; }
+  .found button { background: var(--btn); justify-content: space-between; padding: 0 16px; }
+  .error { color: #ff6b6b; font-size: 14px; min-height: 1em; margin: 0 0 10px; }
+  .toast {
+    position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+    background: #000c; padding: 10px 16px; border-radius: 10px; font-size: 14px; opacity: 0; transition: opacity .2s;
+    pointer-events: none;
+  }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Freebox</h1>
+    <div class="status"><span class="dot" id="dot"></span><span id="statusText">…</span></div>
+  </header>
+
+  <!-- Écran de configuration : choix du Player puis appairage -->
+  <section id="setup" hidden>
+    <div class="card" id="hostCard">
+      <h2>Trouver le Player</h2>
+      <p>Le Player doit être allumé et sur le même réseau.</p>
+      <div class="found" id="found"></div>
+      <button id="discoverBtn">Rechercher sur le réseau</button>
+      <input id="hostInput" placeholder="ou adresse IP, ex. 192.168.0.20" inputmode="decimal">
+      <button class="primary" id="hostBtn">Utiliser cette adresse</button>
+    </div>
+    <div class="card" id="pairCard" hidden>
+      <h2>Appairage</h2>
+      <p id="pairHelp">Appuyez sur « Afficher le code » : un code à 6 caractères apparaît sur la TV.</p>
+      <button class="primary" id="pairStartBtn">Afficher le code sur la TV</button>
+      <div id="pairCodeBox" hidden>
+        <input id="codeInput" maxlength="6" placeholder="Code affiché sur la TV" autocapitalize="characters" autocomplete="off">
+        <button class="primary" id="pairFinishBtn">Valider</button>
+      </div>
+    </div>
+    <p class="error" id="setupError"></p>
+  </section>
+
+  <!-- Télécommande -->
+  <section id="remote" hidden>
+    <div class="row r4">
+      <button class="power" data-key="POWER" aria-label="Allumer / éteindre">
+        <svg viewBox="0 0 24 24"><path d="M12 3v9"/><path d="M6.3 6.3a8 8 0 1 0 11.4 0"/></svg>
+      </button>
+      <button data-key="TV" aria-label="TV">TV</button>
+      <button data-key="GUIDE" aria-label="Guide">Guide</button>
+      <button data-key="SETTINGS" aria-label="Réglages">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+      </button>
+    </div>
+
+    <div class="dpad">
+      <button class="up" data-key="DPAD_UP" data-repeat aria-label="Haut"><svg viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg></button>
+      <button class="left" data-key="DPAD_LEFT" data-repeat aria-label="Gauche"><svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></button>
+      <button class="ok" data-key="DPAD_CENTER" aria-label="OK">OK</button>
+      <button class="right" data-key="DPAD_RIGHT" data-repeat aria-label="Droite"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
+      <button class="down" data-key="DPAD_DOWN" data-repeat aria-label="Bas"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+    </div>
+
+    <div class="middle">
+      <div class="rocker">
+        <button data-key="VOLUME_UP" data-repeat aria-label="Volume plus"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+        <span>VOL</span>
+        <button data-key="VOLUME_DOWN" data-repeat aria-label="Volume moins"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+      </div>
+      <div class="stack">
+        <button data-key="BACK" aria-label="Retour"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
+        <button data-key="HOME" aria-label="Accueil"><svg viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg></button>
+        <button data-key="VOLUME_MUTE" aria-label="Couper le son"><svg viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4z"/><path d="m22 9-6 6M16 9l6 6"/></svg></button>
+      </div>
+      <div class="rocker">
+        <button data-key="CHANNEL_UP" aria-label="Chaîne suivante"><svg viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg></button>
+        <span>CH</span>
+        <button data-key="CHANNEL_DOWN" aria-label="Chaîne précédente"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+      </div>
+    </div>
+
+    <div class="row r4">
+      <button data-key="MEDIA_REWIND" aria-label="Retour rapide"><svg viewBox="0 0 24 24"><path d="M11 19 2 12l9-7zM22 19l-9-7 9-7z"/></svg></button>
+      <button data-key="MEDIA_PLAY_PAUSE" aria-label="Lecture / pause"><svg viewBox="0 0 24 24"><path d="m5 4 10 8-10 8zM19 5v14"/></svg></button>
+      <button data-key="MEDIA_FAST_FORWARD" aria-label="Avance rapide"><svg viewBox="0 0 24 24"><path d="m13 19 9-7-9-7zM2 19l9-7-9-7z"/></svg></button>
+      <button data-key="MEDIA_RECORD" aria-label="Enregistrer"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6" fill="#e30613" stroke="none"/></svg></button>
+    </div>
+
+    <div class="tabs">
+      <button class="on" data-tab="digits">Chiffres</button>
+      <button data-tab="apps">Applis</button>
+      <button data-tab="colors">Couleurs</button>
+    </div>
+
+    <div class="row digits" id="tab-digits">
+      <button data-key="1">1</button><button data-key="2">2</button><button data-key="3">3</button>
+      <button data-key="4">4</button><button data-key="5">5</button><button data-key="6">6</button>
+      <button data-key="7">7</button><button data-key="8">8</button><button data-key="9">9</button>
+      <button data-key="INFO">Info</button><button data-key="0">0</button><button data-key="LAST_CHANNEL">Préc.</button>
+    </div>
+    <div class="row r3 apps" id="tab-apps" hidden>
+      <button data-app="youtube">YouTube</button>
+      <button data-app="netflix">Netflix</button>
+      <button data-app="prime">Prime Video</button>
+      <button data-app="disney">Disney+</button>
+    </div>
+    <div class="row r4 colors" id="tab-colors" hidden>
+      <button class="c-red" data-key="PROG_RED" aria-label="Rouge"></button>
+      <button class="c-green" data-key="PROG_GREEN" aria-label="Vert"></button>
+      <button class="c-yellow" data-key="PROG_YELLOW" aria-label="Jaune"></button>
+      <button class="c-blue" data-key="PROG_BLUE" aria-label="Bleu"></button>
+    </div>
+  </section>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let lastState = null;
+
+function toast(msg) {
+  const t = $("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => t.classList.remove("show"), 2200);
+}
+
+async function api(path, body) {
+  const res = await fetch(path, body === undefined ? {} : {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
+function render(s) {
+  lastState = s.state;
+  const connected = s.state === "connected";
+  $("remote").hidden = !connected;
+  $("setup").hidden = connected;
+  $("dot").className = "dot " + (connected ? "ok" : s.state === "error" ? "err" : "");
+  $("statusText").textContent = {
+    connected: s.app ? appName(s.app) : "Connecté",
+    connecting: "Connexion…",
+    unconfigured: "À configurer",
+    needs_pairing: "À appairer",
+    pairing: "Appairage…",
+    error: "Hors ligne",
+  }[s.state] || s.state;
+  $("setupError").textContent = s.error || "";
+  $("pairCard").hidden = !(s.state === "needs_pairing" || s.state === "pairing");
+  $("hostCard").hidden = !(s.state === "unconfigured" || s.state === "error");
+  $("pairCodeBox").hidden = s.state !== "pairing";
+  if (s.host && !$("hostInput").value) $("hostInput").value = s.host;
+}
+
+function appName(pkg) {
+  const names = {
+    "com.google.android.youtube.tv": "YouTube", "com.netflix.ninja": "Netflix",
+    "com.amazon.amazonvideo.livingroom": "Prime Video", "com.disney.disneyplus": "Disney+",
+  };
+  return names[pkg] || "Connecté";
+}
+
+async function refresh() {
+  try { render(await api("/api/status")); }
+  catch { $("dot").className = "dot err"; $("statusText").textContent = "Serveur injoignable"; }
+}
+
+// Envoi d'une touche, avec répétition si on garde le doigt appuyé.
+async function sendKey(key) {
+  if (navigator.vibrate) navigator.vibrate(10);
+  try { await api("/api/key", { key }); }
+  catch (e) { toast(e.message || "Erreur"); refresh(); }
+}
+
+document.querySelectorAll("[data-key]").forEach((btn) => {
+  let timer = null;
+  const stop = () => { clearTimeout(timer); clearInterval(timer); timer = null; btn.classList.remove("pressed"); };
+  btn.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    btn.classList.add("pressed");
+    sendKey(btn.dataset.key);
+    if (btn.hasAttribute("data-repeat")) {
+      timer = setTimeout(() => { timer = setInterval(() => sendKey(btn.dataset.key), 120); }, 400);
+    }
+  });
+  ["pointerup", "pointerleave", "pointercancel"].forEach((ev) => btn.addEventListener(ev, stop));
+  btn.addEventListener("contextmenu", (e) => e.preventDefault());
+});
+
+document.querySelectorAll("[data-app]").forEach((btn) => {
+  btn.addEventListener("click", async () => {
+    try { await api("/api/app", { app: btn.dataset.app }); toast("Lancement de " + btn.textContent); }
+    catch (e) { toast(e.message); }
+  });
+});
+
+document.querySelectorAll("[data-tab]").forEach((tab) => {
+  tab.addEventListener("click", () => {
+    document.querySelectorAll("[data-tab]").forEach((t) => t.classList.toggle("on", t === tab));
+    ["digits", "apps", "colors"].forEach((n) => $("tab-" + n).hidden = n !== tab.dataset.tab);
+  });
+});
+
+// Configuration
+$("discoverBtn").addEventListener("click", async () => {
+  $("discoverBtn").textContent = "Recherche…";
+  try {
+    const list = await api("/api/discover");
+    $("found").innerHTML = "";
+    if (!list.length) toast("Aucun Player trouvé : saisissez son adresse IP");
+    list.forEach((p) => {
+      const b = document.createElement("button");
+      b.innerHTML = `<span></span><small style="color:var(--muted)"></small>`;
+      b.querySelector("span").textContent = p.name;
+      b.querySelector("small").textContent = p.host;
+      b.addEventListener("click", () => setHost(p.host));
+      $("found").appendChild(b);
+    });
+  } finally { $("discoverBtn").textContent = "Rechercher sur le réseau"; }
+});
+
+async function setHost(host) {
+  $("statusText").textContent = "Connexion…";
+  try { render(await api("/api/host", { host })); } catch (e) { $("setupError").textContent = e.message; }
+}
+$("hostBtn").addEventListener("click", () => setHost($("hostInput").value));
+
+$("pairStartBtn").addEventListener("click", async () => {
+  try { render(await api("/api/pair/start", {})); $("codeInput").focus(); }
+  catch (e) { $("setupError").textContent = e.message; }
+});
+$("pairFinishBtn").addEventListener("click", async () => {
+  try { render(await api("/api/pair/finish", { code: $("codeInput").value })); }
+  catch (e) { $("setupError").textContent = e.message; }
+});
+
+refresh();
+setInterval(() => { if (!document.hidden && lastState !== "pairing") refresh(); }, 3000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+</script>
+</body>
+</html>
