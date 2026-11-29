@@ -41,3 +41,18 @@ Le serveur tourne comme service utilisateur systemd, lancé au démarrage du PC
     systemctl --user disable --now freebox-telecommande   # désactiver
 
 Fichier du service : `~/.config/systemd/user/freebox-telecommande.service`.
+
+## Appli Android (sans PC)
+
+Le dossier `android/` contient une appli qui parle directement au Player depuis
+le téléphone : plus besoin du serveur. Aucune bibliothèque Google, pas de pub,
+pas de compte, pas de Play Store. L'interface est la même page (`docs/`).
+
+GitHub Actions construit l'APK à chaque modification et le publie dans les
+versions du dépôt :
+**https://github.com/mdagneaud/freebox-telecommande/releases/latest/download/telecommande-freebox.apk**
+
+Signature : lancer une fois `android/creer-signature.sh` (crée la clé dans
+`~/.config/freebox-telecommande/` et l'enregistre dans les secrets GitHub).
+Sans elle, l'APK est signé avec une clé de test et les mises à jour ne
+s'installent pas par-dessus l'ancienne version.

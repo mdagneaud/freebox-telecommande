@@ -1,0 +1,53 @@
+name: Appli Android
+
+on:
+  push:
+    branches: [main]
+    paths: ["android/**", "docs/**", ".github/workflows/android.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: Clé de signature
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/signature.p12"
+            echo "KEYSTORE_FILE=$RUNNER_TEMP/signature.p12" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Pas de clé de signature : APK signé avec une clé de test (les mises à jour ne s'installeront pas par-dessus)."
+          fi
+
+      - name: Construire l'APK
+        working-directory: android
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: gradle :app:assembleRelease --no-daemon --stacktrace
+
+      - name: Publier la version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk telecommande-freebox.apk
+          gh release create "v1.${{ github.run_number }}" telecommande-freebox.apk \
+            --title "Télécommande 1.${{ github.run_number }}" \
+            --notes "Appli Android de la télécommande Freebox. Installer telecommande-freebox.apk sur le téléphone." \
+            --latest
