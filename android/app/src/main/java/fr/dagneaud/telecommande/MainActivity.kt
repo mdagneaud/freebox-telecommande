@@ -2,10 +2,14 @@ package fr.dagneaud.telecommande
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.Intent
 import android.graphics.Color
+import android.net.Uri
 import android.os.Bundle
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.concurrent.Executors
 import org.json.JSONObject
 
@@ -85,6 +89,12 @@ class MainActivity : Activity() {
             remote.sendText(body.optString("text"))
             """{"ok": true}"""
         }
+        "/api/update" -> checkUpdate().toString()
+        "/api/update/download" -> {
+            // Le navigateur télécharge l'APK ; Android demande ensuite de confirmer l'installation.
+            runOnUiThread { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(APK_URL))) }
+            """{"ok": true}"""
+        }
         "/api/app" -> {
             val link = APPS[body.optString("app")] ?: throw IllegalArgumentException("Application inconnue")
             remote.launchApp(link)
@@ -93,10 +103,42 @@ class MainActivity : Activity() {
         else -> throw IllegalArgumentException("Commande inconnue")
     }
 
+    /** Demande à GitHub le numéro de la dernière version publiée (aucun autre service contacté). */
+    private fun checkUpdate(): JSONObject {
+        val conn = URL(LATEST_URL).openConnection() as HttpURLConnection
+        conn.connectTimeout = 5_000
+        conn.readTimeout = 5_000
+        conn.setRequestProperty("Accept", "application/vnd.github+json")
+        val latest = try {
+            JSONObject(conn.inputStream.bufferedReader().readText()).optString("tag_name").removePrefix("v")
+        } finally {
+            conn.disconnect()
+        }
+        return JSONObject()
+            .put("current", version())
+            .put("latest", latest)
+            .put("available", isNewer(latest, version()))
+    }
+
+    private fun isNewer(latest: String, current: String): Boolean {
+        val a = latest.split(".").map { it.toIntOrNull() ?: 0 }
+        val b = current.split(".").map { it.toIntOrNull() ?: 0 }
+        for (i in 0 until maxOf(a.size, b.size)) {
+            val x = a.getOrElse(i) { 0 }
+            val y = b.getOrElse(i) { 0 }
+            if (x != y) return x > y
+        }
+        return false
+    }
+
     private fun version(): String =
         packageManager.getPackageInfo(packageName, 0).versionName ?: "?"
 
     companion object {
+        private const val LATEST_URL = "https://api.github.com/repos/mdagneaud/freebox-telecommande/releases/latest"
+        private const val APK_URL =
+            "https://github.com/mdagneaud/freebox-telecommande/releases/latest/download/telecommande-freebox.apk"
+
         // Codes Android KEYCODE_* des touches de la page.
         private val KEYS = mapOf(
             "POWER" to 26, "HOME" to 3, "BACK" to 4, "MENU" to 82, "SETTINGS" to 176, "INFO" to 165,

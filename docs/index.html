@@ -82,6 +82,12 @@
   }
   .keyboard .hint { color: var(--muted); font-size: 13px; margin: 0; }
   .version { font-size: 12px; color: var(--muted); font-weight: 400; margin-left: 6px; }
+  .update {
+    display: flex; align-items: center; gap: 12px; background: var(--panel);
+    border-left: 4px solid var(--ok); border-radius: 12px; padding: 10px 12px; margin-bottom: 14px; font-size: 14px;
+  }
+  .update span { flex: 1; }
+  .update button { min-height: 40px; padding: 0 14px; font-size: 14px; font-weight: 600; background: var(--ok); color: #0b1f14; }
   [hidden] { display: none !important; }
 
   .card { background: var(--panel); border-radius: 16px; padding: 18px; margin-top: 10px; }
@@ -110,6 +116,11 @@
     <h1>Freebox<span class="version" id="version"></span></h1>
     <div class="status"><span class="dot" id="dot"></span><span id="statusText">…</span></div>
   </header>
+
+  <div class="update" id="updateBanner" hidden>
+    <span id="updateText">Nouvelle version disponible</span>
+    <button id="updateBtn">Mettre à jour</button>
+  </div>
 
   <!-- Serveur de la maison injoignable -->
   <section id="offline" hidden>
@@ -371,6 +382,19 @@ document.querySelectorAll("[data-app]").forEach((btn) => {
     catch (e) { toast(e.message); }
   });
 });
+
+// Mise à jour : l'appli demande à GitHub s'il existe une version plus récente.
+if (NATIVE) {
+  api("/api/update").then((u) => {
+    if (!u.available) return;
+    $("updateText").textContent = "Version " + u.latest + " disponible";
+    $("updateBanner").hidden = false;
+  }).catch(() => {});
+  $("updateBtn").addEventListener("click", () => {
+    api("/api/update/download", {}).catch((e) => toast(e.message));
+    toast("Téléchargement… puis touchez le fichier pour l'installer");
+  });
+}
 
 // Clavier : uniquement dans l'appli Android, qui parle directement au Player.
 $("keyboardTab").hidden = !NATIVE;
