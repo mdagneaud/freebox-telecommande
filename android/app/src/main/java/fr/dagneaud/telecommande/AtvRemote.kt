@@ -65,6 +65,12 @@ class AtvRemote(context: Context) {
     @Volatile private var remoteSocket: SSLSocket? = null
     /** Connexion acceptée par le Player (il a envoyé set_active) : on peut y envoyer des touches. */
     @Volatile private var readySocket: SSLSocket? = null
+    @Volatile private var connectedAt = 0L
+
+    // Champ de texte actif sur la TV (envoyé par le Player quand un clavier s'ouvre).
+    @Volatile private var imeCounter = 0L
+    @Volatile private var imeFieldCounter = 0L
+    @Volatile private var currentApp: String? = null
     private val sendLock = Any()
 
     val host: String? get() = prefs.getString(KEY_HOST, null)
@@ -89,7 +95,7 @@ class AtvRemote(context: Context) {
         .put("error", error)
         .put("host", host ?: JSONObject.NULL)
         .put("is_on", if (state == "connected") isOn ?: JSONObject.NULL else JSONObject.NULL)
-        .put("app", JSONObject.NULL)
+        .put("app", currentApp ?: JSONObject.NULL)
         .put("volume", JSONObject.NULL)
 
     @Synchronized
@@ -168,6 +174,21 @@ class AtvRemote(context: Context) {
         send(ProtoWriter().message(10, ProtoWriter().int(1, keyCode).int(2, DIRECTION_SHORT)))
     }
 
+    /** Écrit du texte dans le champ de saisie ouvert sur la TV (recherche YouTube, etc.). */
+    fun sendText(text: String) {
+        require(text.isNotEmpty()) { "Rien à écrire" }
+        val s = ensureConnected()
+        // Juste après une connexion, le Player annonce le champ actif : on lui laisse un instant.
+        val wait = connectedAt + 600 - System.currentTimeMillis()
+        if (wait > 0) Thread.sleep(wait)
+        send(ProtoWriter().message(21, ProtoWriter()
+            .int(1, imeCounter)
+            .int(2, imeFieldCounter)
+            .message(3, ProtoWriter()
+                .int(1, 1)
+                .message(2, ProtoWriter().int(1, text.length).int(2, text.length).string(3, text)))), s)
+    }
+
     fun launchApp(link: String) {
         send(ProtoWriter().message(90, ProtoWriter().string(1, link)))
     }
@@ -222,7 +243,23 @@ class AtvRemote(context: Context) {
                     msg.has(2) -> {
                         send(ProtoWriter().message(2, ProtoWriter().int(1, features)), s)
                         readySocket = s
+                        connectedAt = System.currentTimeMillis()
                         state = "connected"; error = ""
+                    }
+                    msg.has(20) -> {
+                        val inject = msg.message(20)
+                        val app = inject?.message(1)
+                        app?.string(12)?.takeIf { it.isNotEmpty() }?.let { currentApp = it }
+                        imeCounter = app?.long(1) ?: 0
+                        imeFieldCounter = inject?.message(2)?.long(1) ?: 0
+                    }
+                    msg.has(22) -> {
+                        msg.message(22)?.message(2)?.let { imeFieldCounter = it.long(1) ?: 0 }
+                    }
+                    msg.has(21) -> {
+                        val edit = msg.message(21)
+                        if (imeCounter == 0L) imeCounter = edit?.long(1) ?: 0
+                        if (imeFieldCounter == 0L) imeFieldCounter = edit?.long(2) ?: 0
                     }
                     msg.has(8) -> {
                         val v = msg.message(8)?.long(1) ?: 0
@@ -361,8 +398,8 @@ class AtvRemote(context: Context) {
         const val REMOTE_PORT = 6466
         const val CLIENT_NAME = "Telecommande famille"
         const val DIRECTION_SHORT = 3
-        // PING | KEY | POWER | VOLUME | APP_LINK
-        const val FEATURES = 1 or 2 or 32 or 64 or 512
+        // PING | KEY | IME (clavier) | POWER | VOLUME | APP_LINK
+        const val FEATURES = 1 or 2 or 4 or 32 or 64 or 512
         private const val ALIAS = "telecommande"
         private const val KEY_HOST = "host"
         private const val KEY_SERVER_CERT = "server_cert"

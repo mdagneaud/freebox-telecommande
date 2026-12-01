@@ -36,6 +36,7 @@ class ProtoMessage(private val fields: Map<Int, List<Any>>) {
     fun has(field: Int) = fields.containsKey(field)
     fun long(field: Int): Long? = fields[field]?.firstOrNull() as? Long
     fun message(field: Int): ProtoMessage? = (fields[field]?.firstOrNull() as? ByteArray)?.let(::parse)
+    fun string(field: Int): String? = (fields[field]?.firstOrNull() as? ByteArray)?.toString(Charsets.UTF_8)
 
     companion object {
         fun parse(data: ByteArray): ProtoMessage {

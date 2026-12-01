@@ -75,6 +75,13 @@
   .digits { grid-template-columns: repeat(3, 1fr); }
   .digits button { font-size: 22px; min-height: 58px; }
   .apps button { font-size: 14px; font-weight: 600; }
+  .keyboard input {
+    width: 100%; font: inherit; font-size: 18px; padding: 12px 14px;
+    background: var(--panel); color: var(--text); border: 1px solid #333844; border-radius: 12px;
+    user-select: text; -webkit-user-select: text;
+  }
+  .keyboard .hint { color: var(--muted); font-size: 13px; margin: 0; }
+  .version { font-size: 12px; color: var(--muted); font-weight: 400; margin-left: 6px; }
   [hidden] { display: none !important; }
 
   .card { background: var(--panel); border-radius: 16px; padding: 18px; margin-top: 10px; }
@@ -100,7 +107,7 @@
 <body>
 <main>
   <header>
-    <h1>Freebox</h1>
+    <h1>Freebox<span class="version" id="version"></span></h1>
     <div class="status"><span class="dot" id="dot"></span><span id="statusText">…</span></div>
   </header>
 
@@ -189,6 +196,7 @@
       <button class="on" data-tab="digits">Chiffres</button>
       <button data-tab="apps">Applis</button>
       <button data-tab="colors">Couleurs</button>
+      <button data-tab="keyboard" id="keyboardTab" hidden>Clavier</button>
     </div>
 
     <div class="row digits" id="tab-digits">
@@ -209,6 +217,17 @@
       <button class="c-yellow" data-key="PROG_YELLOW" aria-label="Jaune"></button>
       <button class="c-blue" data-key="PROG_BLUE" aria-label="Bleu"></button>
     </div>
+    <form class="row keyboard" id="tab-keyboard" hidden>
+      <p class="hint">Ouvrez d'abord la recherche sur la TV (loupe de YouTube…), puis écrivez ici.</p>
+      <input id="textInput" placeholder="Texte à écrire sur la TV" autocomplete="off" enterkeyhint="send" aria-label="Texte à écrire sur la TV">
+      <div class="row r3" style="margin:0">
+        <button type="button" data-key="DEL" data-repeat aria-label="Effacer un caractère">
+          <svg viewBox="0 0 24 24"><path d="M21 5H8l-6 7 6 7h13z"/><path d="m16 9-6 6M10 9l6 6"/></svg>
+        </button>
+        <button type="submit" class="primary">Écrire</button>
+        <button type="button" data-key="ENTER" aria-label="Valider sur la TV">Entrée</button>
+      </div>
+    </form>
   </section>
 </main>
 <div class="toast" id="toast"></div>
@@ -275,6 +294,7 @@ async function api(path, body) {
 
 function render(s) {
   lastState = s.state;
+  if (s.version) $("version").textContent = "v" + s.version;
   $("offline").hidden = true;
   const connected = s.state === "connected";
   $("remote").hidden = !connected;
@@ -352,10 +372,20 @@ document.querySelectorAll("[data-app]").forEach((btn) => {
   });
 });
 
+// Clavier : uniquement dans l'appli Android, qui parle directement au Player.
+$("keyboardTab").hidden = !NATIVE;
+$("tab-keyboard").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const text = $("textInput").value;
+  if (!text) return;
+  try { await api("/api/text", { text }); $("textInput").value = ""; toast("Texte envoyé"); }
+  catch (err) { toast(err.message || "Erreur"); }
+});
+
 document.querySelectorAll("[data-tab]").forEach((tab) => {
   tab.addEventListener("click", () => {
     document.querySelectorAll("[data-tab]").forEach((t) => t.classList.toggle("on", t === tab));
-    ["digits", "apps", "colors"].forEach((n) => $("tab-" + n).hidden = n !== tab.dataset.tab);
+    ["digits", "apps", "colors", "keyboard"].forEach((n) => $("tab-" + n).hidden = n !== tab.dataset.tab);
   });
 });
 

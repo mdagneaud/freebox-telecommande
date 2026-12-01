@@ -66,7 +66,7 @@ class MainActivity : Activity() {
     }
 
     private fun handle(path: String, body: JSONObject): String = when (path) {
-        "/api/status" -> remote.status().toString()
+        "/api/status" -> remote.status().put("version", version()).toString()
         "/api/discover" -> discovery.find().toString()
         "/api/host" -> {
             val host = body.optString("host").trim()
@@ -81,6 +81,10 @@ class MainActivity : Activity() {
             remote.sendKey(code)
             """{"ok": true}"""
         }
+        "/api/text" -> {
+            remote.sendText(body.optString("text"))
+            """{"ok": true}"""
+        }
         "/api/app" -> {
             val link = APPS[body.optString("app")] ?: throw IllegalArgumentException("Application inconnue")
             remote.launchApp(link)
@@ -89,11 +93,14 @@ class MainActivity : Activity() {
         else -> throw IllegalArgumentException("Commande inconnue")
     }
 
+    private fun version(): String =
+        packageManager.getPackageInfo(packageName, 0).versionName ?: "?"
+
     companion object {
         // Codes Android KEYCODE_* des touches de la page.
         private val KEYS = mapOf(
             "POWER" to 26, "HOME" to 3, "BACK" to 4, "MENU" to 82, "SETTINGS" to 176, "INFO" to 165,
-            "GUIDE" to 172, "TV" to 170,
+            "GUIDE" to 172, "TV" to 170, "ENTER" to 66, "DEL" to 67,
             "DPAD_UP" to 19, "DPAD_DOWN" to 20, "DPAD_LEFT" to 21, "DPAD_RIGHT" to 22, "DPAD_CENTER" to 23,
             "VOLUME_UP" to 24, "VOLUME_DOWN" to 25, "VOLUME_MUTE" to 164,
             "CHANNEL_UP" to 166, "CHANNEL_DOWN" to 167, "LAST_CHANNEL" to 229,
