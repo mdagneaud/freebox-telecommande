@@ -35,13 +35,26 @@ import org.json.JSONObject
  *
  * Le certificat du téléphone est créé dans l'Android Keystore et ne quitte jamais
  * l'appareil. Le certificat du Player est mémorisé à l'appairage puis vérifié.
+ *
+ * Le Player n'accepte qu'une télécommande connectée à la fois : la dernière arrivée
+ * chasse la précédente. Pour que toute la famille puisse s'en servir, on ne se connecte
+ * qu'au moment d'envoyer une touche, et on ne se reconnecte jamais tout seul quand un
+ * autre téléphone prend la main (sinon chacun chasserait l'autre en boucle).
  */
 class AtvRemote(context: Context) {
 
     private val prefs = context.getSharedPreferences("telecommande", Context.MODE_PRIVATE)
     private val io = Executors.newSingleThreadScheduledExecutor()
 
-    @Volatile var state = if (prefs.getString(KEY_HOST, null) == null) "unconfigured" else "connecting"
+    /**
+     * unconfigured, needs_pairing, pairing, connecting, error,
+     * ready (appairé, pas de connexion ouverte) ou connected.
+     */
+    @Volatile var state = when {
+        prefs.getString(KEY_HOST, null) == null -> "unconfigured"
+        prefs.getString(KEY_SERVER_CERT, null) == null -> "needs_pairing"
+        else -> "ready"
+    }
         private set
     @Volatile var error = ""
         private set
@@ -50,26 +63,29 @@ class AtvRemote(context: Context) {
 
     private var pairSocket: SSLSocket? = null
     @Volatile private var remoteSocket: SSLSocket? = null
+    /** Connexion acceptée par le Player (il a envoyé set_active) : on peut y envoyer des touches. */
+    @Volatile private var readySocket: SSLSocket? = null
     private val sendLock = Any()
 
     val host: String? get() = prefs.getString(KEY_HOST, null)
 
-    // --- Cycle de vie (l'appli se connecte seulement quand elle est à l'écran) ---
+    // --- Cycle de vie : ouvrir l'appli ne chasse personne, on libère la place en la quittant ---
 
     fun resume() {
         active = true
-        io.execute { if (host != null && state != "needs_pairing" && state != "pairing") connectRemote() }
     }
 
     fun pause() {
         active = false
         closeRemote()
+        if (state == "connected" || state == "connecting") state = "ready"
     }
 
     // --- Commandes appelées par la page ---
 
     fun status(): JSONObject = JSONObject()
-        .put("state", state)
+        // Pour la page, « appairé » suffit pour afficher la télécommande.
+        .put("state", if (state == "ready") "connected" else state)
         .put("error", error)
         .put("host", host ?: JSONObject.NULL)
         .put("is_on", if (state == "connected") isOn ?: JSONObject.NULL else JSONObject.NULL)
@@ -162,13 +178,16 @@ class AtvRemote(context: Context) {
     private fun connectRemote() {
         val h = host ?: return
         if (remoteSocket != null) return
-        state = "connecting"
+        // Reconnexion à la demande : la télécommande reste affichée pendant ce temps.
+        if (state != "ready" && state != "connected") state = "connecting"
         val s = try {
             open(h, REMOTE_PORT, timeoutMs = 0)
         } catch (e: SSLException) {
             // Le Player refuse un téléphone qu'il ne connaît pas : il faut appairer.
             state = "needs_pairing"; return
         } catch (e: IOException) {
+            // Déjà appairé : on garde la télécommande à l'écran, l'erreur s'affiche à la touche suivante.
+            if (state == "ready" || state == "connected") { state = "ready"; return }
             state = "error"; error = "Player injoignable : ${e.message}"
             scheduleReconnect(); return
         }
@@ -202,6 +221,7 @@ class AtvRemote(context: Context) {
                     }
                     msg.has(2) -> {
                         send(ProtoWriter().message(2, ProtoWriter().int(1, features)), s)
+                        readySocket = s
                         state = "connected"; error = ""
                     }
                     msg.has(8) -> {
@@ -210,6 +230,7 @@ class AtvRemote(context: Context) {
                     }
                     msg.has(40) -> {
                         isOn = msg.message(40)?.long(1) == 1L
+                        readySocket = s
                         state = "connected"; error = ""
                     }
                 }
@@ -217,12 +238,12 @@ class AtvRemote(context: Context) {
         } catch (e: IOException) {
             synchronized(this) {
                 if (remoteSocket === s) {
+                    // Le plus souvent, un autre téléphone vient de prendre la main : on le laisse
+                    // faire, et on se reconnectera à la prochaine touche.
                     remoteSocket = null
+                    readySocket = null
                     s.closeQuietly()
-                    if (state != "needs_pairing") {
-                        state = "error"; error = "Connexion perdue, reconnexion…"
-                        scheduleReconnect()
-                    }
+                    if (state != "needs_pairing") { state = "ready"; error = "" }
                 }
             }
         }
@@ -236,11 +257,28 @@ class AtvRemote(context: Context) {
     private fun closeRemote() {
         remoteSocket?.closeQuietly()
         remoteSocket = null
+        readySocket = null
     }
 
-    private fun send(message: ProtoWriter, socket: SSLSocket? = remoteSocket) {
-        val s = socket ?: throw IOException("Player non connecté")
+    private fun send(message: ProtoWriter, socket: SSLSocket? = null) {
+        val s = socket ?: ensureConnected()
         synchronized(sendLock) { writeFrame(s.outputStream, message) }
+    }
+
+    /** Ouvre la connexion si besoin et attend que le Player l'accepte (quelques dixièmes de seconde). */
+    private fun ensureConnected(): SSLSocket {
+        readySocket?.let { if (it === remoteSocket) return it }
+        connectRemote()
+        val deadline = System.currentTimeMillis() + 4_000
+        while (System.currentTimeMillis() < deadline) {
+            val s = remoteSocket ?: break
+            if (readySocket === s) return s
+            Thread.sleep(30)
+        }
+        throw IOException(when (state) {
+            "needs_pairing" -> "Ce téléphone doit être appairé de nouveau."
+            else -> "Player injoignable. Est-il allumé et sur le même Wi-Fi ?"
+        })
     }
 
     // --- TLS avec le certificat du téléphone ---
